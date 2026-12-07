@@ -2,9 +2,9 @@
 Contributors: microcodes
 Tags: post export import, product export import, user export import, taxonomies & tax-meta export import
 Requires at least: 5.0
-Tested up to: 7.0.4
+Tested up to: 7.1.5
 Requires PHP: 7.2
-Stable tag: 2.0.1
+Stable tag: 2.0.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -73,10 +73,10 @@ Whether you're migrating a site, backing up content, or transferring data betwee
 
 == Screenshots ==
 
-1. **Post Types Import** - Export post-types like post, page, product, cpts & products.
-2. **Taxonomies Import** - Export users with user's meta.
-3. **Woocommerce products export** - Export Woocommerce products & product-meta export
-4. **Woocommerce products import** - Export Woocommerce products & product-meta import of exported json.
+1. **Post Types Export** - Export post-types like post, page, cpts & products.
+2. **Woocommerce Export** - Export Woocommerce products & product-meta, variations etc.
+3. **Taxonomies Export** - Export taxonomies & tax-meta.
+4. **Post Types Import** - Import post-type and post-meta.
 
 
 == Frequently Asked Questions ==
@@ -128,6 +128,9 @@ Yes, but for very large datasets, consider increasing server limits (memory, exe
 
 == Changelog ==
 
+= 2.0.2 =
+* Rebuilt. CSV format, selectable meta fields, target mapping, ACF / SCF aware media and relationships, browser-driven batches.
+
 = 2.0.1 =
 * Post Meta HTML contains support.
 * Tax Meta HTML contains support.
@@ -146,6 +149,9 @@ Yes, but for very large datasets, consider increasing server limits (memory, exe
 * Initial release
 
 == Upgrade Notice ==
+
+= 2.0.2 =
+Rebuilt. CSV format, selectable meta fields, target mapping, ACF / SCF aware media and relationships, browser-driven batches.
 
 = 2.0.1 =
 Added Post and Tax Meta HTML support, alongside tax-meta integration and improved parent-child taxonomy linking.
