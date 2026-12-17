@@ -55,8 +55,30 @@ class Spinda_Type_User extends Spinda_Type {
 		return $this->scan_meta( $wpdb->usermeta, 'user_id', '', '1=1', array() );
 	}
 
+	public function search( $subtype, $q ) {
+		$args = array(
+			'number'  => 30,
+			'orderby' => 'display_name',
+		);
+		if ( '' !== $q ) {
+			$args['search']         = '*' . $q . '*';
+			$args['search_columns'] = array( 'user_login', 'user_email', 'display_name', 'user_nicename' );
+		}
+		if ( 'all' !== $subtype ) {
+			$args['role'] = $subtype;
+		}
+		$out = array();
+		foreach ( get_users( $args ) as $user ) {
+			$out[] = array( (int) $user->ID, $user->display_name . ' (' . $user->user_login . ') — ' . $user->user_email );
+		}
+		return $out;
+	}
+
 	public function query_ids( $subtype, array $filters ) {
 		$args = array( 'fields' => 'ID', 'orderby' => 'ID' );
+		if ( ! empty( $filters['ids'] ) ) {
+			$args['include'] = array_map( 'intval', (array) $filters['ids'] );
+		}
 		if ( 'all' !== $subtype ) {
 			$args['role'] = $subtype;
 		}

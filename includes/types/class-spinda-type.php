@@ -49,6 +49,11 @@ abstract class Spinda_Type {
 		return array();
 	}
 
+	/** Items offered in the "specific items" picker: list of [value, label]. */
+	public function search( $subtype, $q ) {
+		return array();
+	}
+
 	/** IDs to export, in the order they should be imported. */
 	abstract public function query_ids( $subtype, array $filters );
 
@@ -56,12 +61,20 @@ abstract class Spinda_Type {
 	abstract public function export_item( $id, array $columns );
 
 	/**
-	 * Create or update one item from a CSV row.
+	 * Create or update one item from an export row.
 	 *
 	 * @param array $row Column => cell, already limited to the chosen columns.
 	 * @return array{id:int,action:string} action is created, updated or skipped.
 	 */
 	abstract public function import_item( array $row, array &$ctx );
+
+	/** Called at the start of every import request, before any item is processed. */
+	public function before_batch( array $ctx ) {}
+
+	/** Optional report about an uploaded file, shown before the import starts. */
+	public function inspect( $path, $offset, array $header ) {
+		return null;
+	}
 
 	/** Second pass, for parents and references that did not exist on first pass. */
 	public function finalize_item( $id, array $row, array &$ctx ) {}
@@ -113,10 +126,14 @@ abstract class Spinda_Type {
 		if ( empty( $ref['slug'] ) ) {
 			return 0;
 		}
+		$type = $ref['type'];
+		if ( ! empty( $ctx['target'] ) && isset( $ctx['source_subtype'] ) && $type === $ctx['source_subtype'] ) {
+			$type = $ctx['target']; // Related items of the same kind follow the type mapping.
+		}
 		$found = get_posts(
 			array(
 				'name'           => $ref['slug'],
-				'post_type'      => $ref['type'],
+				'post_type'      => $type,
 				'post_status'    => 'any',
 				'fields'         => 'ids',
 				'posts_per_page' => 1,

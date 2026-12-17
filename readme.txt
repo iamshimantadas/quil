@@ -4,7 +4,7 @@ Tags: post export import, product export import, user export import, taxonomies 
 Requires at least: 5.0
 Tested up to: 7.1.5
 Requires PHP: 7.2
-Stable tag: 2.0.2
+Stable tag: 2.0.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -128,6 +128,9 @@ Yes, but for very large datasets, consider increasing server limits (memory, exe
 
 == Changelog ==
 
+= 2.0.3 =
+* improved export & import modules. Added support of export & import post-meta only against post-type.
+
 = 2.0.2 =
 * Rebuilt. CSV format, selectable meta fields, target mapping, ACF / SCF aware media and relationships, browser-driven batches.
 
@@ -149,6 +152,9 @@ Yes, but for very large datasets, consider increasing server limits (memory, exe
 * Initial release
 
 == Upgrade Notice ==
+
+= 2.0.3 =
+Improved export & import modules. Added support of export & import post-meta only against post-type.
 
 = 2.0.2 =
 Rebuilt. CSV format, selectable meta fields, target mapping, ACF / SCF aware media and relationships, browser-driven batches.

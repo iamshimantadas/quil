@@ -9,6 +9,11 @@ defined( 'ABSPATH' ) || exit;
 
 class Spinda_Type_Post extends Spinda_Type {
 
+	/** Export term descriptions and term meta together with the terms of each item. */
+	public $tax_details = true;
+
+	private $term_cache = array();
+
 	public function id() {
 		return 'post';
 	}
@@ -88,6 +93,12 @@ class Spinda_Type_Post extends Spinda_Type {
 			'orderby'          => array( 'parent' => 'ASC', 'ID' => 'ASC' ),
 			'suppress_filters' => true,
 		);
+		if ( ! empty( $filters['ids'] ) ) {
+			// Specific items: status and date filters do not apply.
+			$args['post__in']    = array_map( 'intval', (array) $filters['ids'] );
+			$args['post_status'] = array( 'publish', 'draft', 'pending', 'private', 'future' );
+			return array_map( 'intval', get_posts( $args ) );
+		}
 		$date = array_filter(
 			array(
 				'after'  => isset( $filters['date_from'] ) ? sanitize_text_field( $filters['date_from'] ) : '',
@@ -98,6 +109,24 @@ class Spinda_Type_Post extends Spinda_Type {
 			$args['date_query'] = array( $date + array( 'inclusive' => true ) );
 		}
 		return array_map( 'intval', get_posts( $args ) );
+	}
+
+	public function search( $subtype, $q ) {
+		$out = array();
+		foreach ( get_posts(
+			array(
+				'post_type'        => $subtype,
+				'post_status'      => array( 'publish', 'draft', 'pending', 'private', 'future' ),
+				's'                => $q,
+				'posts_per_page'   => 30,
+				'orderby'          => '' === $q ? 'date' : 'relevance',
+				'suppress_filters' => true,
+			)
+		) as $post ) {
+			$title = '' !== $post->post_title ? $post->post_title : __( '(no title)', 'spinda-exportimport-data' );
+			$out[] = array( (int) $post->ID, $title . ' — #' . $post->ID . ' · ' . $post->post_status );
+		}
+		return $out;
 	}
 
 	public function export_item( $id, array $columns ) {
@@ -148,13 +177,46 @@ class Spinda_Type_Post extends Spinda_Type {
 		foreach ( $terms as $term ) {
 			$path = array();
 			foreach ( array_reverse( get_ancestors( $term->term_id, $taxonomy, 'taxonomy' ) ) as $ancestor ) {
-				$parent = get_term( $ancestor, $taxonomy );
-				$path[] = array( 'name' => $parent->name, 'slug' => $parent->slug );
+				$path[] = $this->term_node( get_term( $ancestor, $taxonomy ) );
 			}
-			$path[] = array( 'name' => $term->name, 'slug' => $term->slug );
+			$path[] = $this->term_node( $term );
 			$out[]  = $path;
 		}
 		return Spinda_Meta::to_cell( $out );
+	}
+
+	/** One term with its description and every term meta value, so it can be rebuilt on another site. */
+	protected function term_node( $term ) {
+		if ( isset( $this->term_cache[ $term->term_id ] ) ) {
+			return $this->term_cache[ $term->term_id ];
+		}
+		$node = array( 'name' => $term->name, 'slug' => $term->slug );
+		if ( $this->tax_details ) {
+			$node['description'] = (string) $term->description;
+			$all                 = Spinda_Meta::all( 'term', $term->term_id );
+			$meta                = array();
+			foreach ( array_keys( $all ) as $key ) {
+				if ( Spinda_Meta::is_blocked( 'term', $key ) || 0 === strpos( $key, 'product_count_' ) ) {
+					continue;
+				}
+				$meta[ $key ] = Spinda_Meta::export_cell( $all, $key );
+			}
+			$node['meta'] = $meta;
+		}
+		$this->term_cache[ $term->term_id ] = $node;
+		return $node;
+	}
+
+	/** Write description and meta of an exported term node onto a local term. */
+	protected function apply_term_node( $term_id, $taxonomy, array $node, array &$ctx, $set_description ) {
+		if ( $set_description && isset( $node['description'] ) && ( '' !== $node['description'] || ! empty( $ctx['clear_empty'] ) ) ) {
+			wp_update_term( $term_id, $taxonomy, array( 'description' => wp_slash( $node['description'] ) ) );
+		}
+		foreach ( isset( $node['meta'] ) ? (array) $node['meta'] : array() as $key => $value ) {
+			$ctx['source_key'] = $key;
+			Spinda_Meta::import_cell( 'term', $term_id, (string) $key, $value, $ctx );
+		}
+		$ctx['kind'] = 'post';
 	}
 
 	/** Find or create the terms in a cell. Hand-written "Parent > Child | Other" also works. */
@@ -190,14 +252,24 @@ class Spinda_Type_Post extends Spinda_Type {
 				$term = get_term_by( 'slug', $node['slug'], $taxonomy );
 				if ( $term ) {
 					$leaf = (int) $term->term_id;
+					if ( ! empty( $ctx['update_terms'] ) && ! isset( $ctx['done_terms'][ $taxonomy . ':' . $leaf ] ) ) {
+						$ctx['done_terms'][ $taxonomy . ':' . $leaf ] = true;
+						$this->apply_term_node( $leaf, $taxonomy, $node, $ctx, true );
+					}
 				} else {
-					$new = wp_insert_term( wp_slash( $node['name'] ), $taxonomy, array( 'slug' => $node['slug'], 'parent' => $parent ) );
+					$args = array( 'slug' => $node['slug'], 'parent' => $parent );
+					if ( ! empty( $node['description'] ) ) {
+						$args['description'] = wp_slash( $node['description'] );
+					}
+					$new = wp_insert_term( wp_slash( $node['name'] ), $taxonomy, $args );
 					if ( is_wp_error( $new ) ) {
 						$ctx['errors'][] = "Term '{$node['name']}': " . $new->get_error_message();
 						$leaf            = 0;
 						break;
 					}
 					$leaf = (int) $new['term_id'];
+					$ctx['done_terms'][ $taxonomy . ':' . $leaf ] = true;
+					$this->apply_term_node( $leaf, $taxonomy, $node, $ctx, false );
 				}
 				$parent = $leaf;
 			}

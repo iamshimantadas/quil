@@ -38,7 +38,7 @@ class Spinda_Admin {
 				'label'     => $type->label(),
 				'available' => $type->available(),
 				'subtypes'  => $type->available() ? $type->subtypes() : array(),
-				'filters'   => $type->filters(),
+				'filters'   => $type->available() ? $type->filters() : array(),
 			);
 		}
 		wp_localize_script(
@@ -78,7 +78,7 @@ class Spinda_Admin {
 						<?php
 						$history = array_reverse( (array) get_option( 'spinda_history', array() ) );
 						foreach ( $history as $entry ) :
-							$exists = is_file( Spinda_Jobs::dir() . $entry['token'] . '.csv' );
+							$exists = is_file( Spinda_Jobs::dir() . $entry['token'] . '.json' );
 							?>
 							<tr>
 								<td><?php echo esc_html( $entry['date'] ); ?></td>

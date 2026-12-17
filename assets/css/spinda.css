@@ -30,3 +30,23 @@
 @media (max-width: 782px) {
 	.spinda-row, .spinda-field, .spinda-column { grid-template-columns: 1fr; gap: 4px; }
 }
+.spinda-picker { position: relative; margin-top: 12px; }
+.spinda-picker-bar { display: flex; gap: 8px; flex-wrap: wrap; }
+.spinda-picker-search { flex: 1 1 280px; }
+.spinda-drop { position: absolute; z-index: 20; left: 0; right: 0; top: 40px; max-height: 280px; overflow: auto; background: #fff; border: 1px solid #8c8f94; border-radius: 6px; box-shadow: 0 6px 18px rgba(0,0,0,.12); padding: 4px; }
+.spinda-drop .description, .spinda-drop .spinda-error { margin: 8px; }
+.spinda-opt { display: flex; justify-content: space-between; gap: 12px; padding: 7px 10px; cursor: pointer; border-radius: 4px; }
+.spinda-opt:hover, .spinda-opt:focus { background: #f0f6fc; outline: 0; }
+.spinda-opt.is-on { background: #e7f1fa; font-weight: 600; }
+.spinda-opt.is-on::before { content: "✓"; margin-right: 6px; }
+.spinda-picked { margin-top: 10px; border: 1px solid #dcdcde; border-radius: 6px; padding: 4px 12px; max-height: 360px; overflow: auto; }
+.spinda-pick { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid #f0f0f1; }
+.spinda-pick:last-child { border-bottom: 0; }
+.spinda-pick-label { flex: 1; }
+.spinda-remove { color: #b32d2e !important; font-size: 20px; text-decoration: none; }
+.spinda-error { color: #b32d2e; }
+
+.spinda-warn { background: #fcf9e8; border-left: 4px solid #dba617; padding: 8px 12px; }
+.spinda-check-table th, .spinda-check-table td { text-align: left; }
+.spinda-check-table .is-missing td { color: #b32d2e; }
+.spinda-check-table .is-role_differs td { color: #8a5a00; }

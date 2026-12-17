@@ -12,14 +12,15 @@ defined( 'ABSPATH' ) || exit;
 
 class Spinda_Meta {
 
-	const PREFIX = 'spinda:';
-
 	const COMPLEX = array( 'repeater', 'group', 'flexible_content', 'clone' );
 
 	/** Keys that must never travel between sites. */
 	public static function is_blocked( $kind, $key ) {
 		if ( preg_match( '/^(_edit_lock|_edit_last|_wp_old_slug|_wp_old_date|_wp_trash_|_spinda_|_oembed_|_transient_|_pingme|_encloseme)/', $key ) ) {
 			return true;
+		}
+		if ( 'order' === $kind ) {
+			return (bool) preg_match( '/^(_billing_|_shipping_|_order_key$|_cart_hash$)/', $key );
 		}
 		if ( 'user' === $kind ) {
 			return (bool) preg_match( '/(capabilities|user_level|session_tokens|_application_passwords|user-settings|dashboard_quick_press_last_post_id|default_password_nag)/i', $key );
@@ -28,6 +29,15 @@ class Spinda_Meta {
 	}
 
 	public static function all( $kind, $id ) {
+		if ( 'order' === $kind ) {
+			$out   = array();
+			$order = wc_get_order( $id );
+			foreach ( $order ? $order->get_meta_data() : array() as $meta ) {
+				$data                  = $meta->get_data();
+				$out[ $data['key'] ][] = $data['value'];
+			}
+			return $out;
+		}
 		$raw = get_metadata( $kind, $id );
 		$out = array();
 		foreach ( (array) $raw as $key => $values ) {
@@ -131,7 +141,7 @@ class Spinda_Meta {
 	}
 
 	/**
-	 * Encode one selected meta key of an object into a CSV cell.
+	 * Encode one selected meta key of an object into a JSON value.
 	 *
 	 * @param array  $all     All meta of the object (from self::all()).
 	 * @param string $treat   '' (automatic) or 'media' (value holds attachment IDs).
@@ -172,22 +182,16 @@ class Spinda_Meta {
 		return self::to_cell( $value );
 	}
 
+	/** Values are stored as native JSON, so nothing needs escaping. */
 	public static function to_cell( $value ) {
 		if ( is_object( $value ) ) {
 			return '';
 		}
-		if ( ! is_array( $value ) && 0 !== strpos( (string) $value, self::PREFIX ) ) {
-			return (string) $value;
-		}
-		return self::PREFIX . wp_json_encode( $value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
+		return is_array( $value ) ? $value : (string) $value;
 	}
 
 	public static function from_cell( $cell ) {
-		if ( 0 !== strpos( $cell, self::PREFIX ) ) {
-			return $cell;
-		}
-		$decoded = json_decode( substr( $cell, strlen( self::PREFIX ) ), true );
-		return null === $decoded ? $cell : $decoded;
+		return $cell;
 	}
 
 	private static function encode( $key, $value, $field, $treat ) {
@@ -284,6 +288,7 @@ class Spinda_Meta {
 		if ( ! is_array( $value ) ) {
 			if ( is_string( $value ) ) {
 				$value = Spinda_Media::localize_html( $value, $parent, $ctx );
+				// HTML in meta is kept as exported unless the import was started without that permission.
 				if ( empty( $ctx['unfiltered'] ) ) {
 					$value = wp_kses_post( $value );
 				}
@@ -330,14 +335,14 @@ class Spinda_Meta {
 		}
 	}
 
-	/** Write one CSV cell into the meta key $key of an object. */
+	/** Write one JSON value into the meta key $key of an object. */
 	public static function import_cell( $kind, $object_id, $key, $cell, array &$ctx ) {
 		if ( self::is_blocked( $kind, $key ) ) {
 			return;
 		}
-		if ( '' === $cell ) {
+		if ( '' === $cell || null === $cell || array() === $cell ) {
 			if ( ! empty( $ctx['clear_empty'] ) ) {
-				delete_metadata( $kind, $object_id, wp_slash( $key ) );
+				self::erase( $kind, $object_id, $key );
 			}
 			return;
 		}
@@ -349,8 +354,8 @@ class Spinda_Meta {
 			$existing = self::all( $kind, $object_id );
 			foreach ( array_keys( $existing ) as $old ) {
 				if ( preg_match( '/^' . preg_quote( $key, '/' ) . '_\d+_/', $old ) ) {
-					delete_metadata( $kind, $object_id, wp_slash( $old ) );
-					delete_metadata( $kind, $object_id, wp_slash( '_' . $old ) );
+					self::erase( $kind, $object_id, $old );
+					self::erase( $kind, $object_id, '_' . $old );
 				}
 			}
 			foreach ( (array) $data['rows'] as $child => $row ) {
@@ -370,9 +375,9 @@ class Spinda_Meta {
 		}
 
 		if ( is_array( $data ) && isset( $data['__spinda'] ) && 'multi' === $data['__spinda'] ) {
-			delete_metadata( $kind, $object_id, wp_slash( $key ) );
+			self::erase( $kind, $object_id, $key );
 			foreach ( $data['values'] as $value ) {
-				add_metadata( $kind, $object_id, wp_slash( $key ), wp_slash( self::decode( $value, $object_id, $ctx ) ) );
+				self::append( $kind, $object_id, $key, self::decode( $value, $object_id, $ctx ) );
 			}
 			return;
 		}
@@ -384,6 +389,39 @@ class Spinda_Meta {
 		if ( self::is_blocked( $kind, $key ) ) {
 			return;
 		}
+		if ( 'order' === $kind ) {
+			$order = wc_get_order( $object_id );
+			if ( $order ) {
+				$order->update_meta_data( $key, $value );
+				$order->save_meta_data();
+			}
+			return;
+		}
 		update_metadata( $kind, $object_id, wp_slash( $key ), wp_slash( $value ) );
+	}
+
+	/** Orders are read and written through WooCommerce, so HPOS and legacy storage both work. */
+	private static function erase( $kind, $object_id, $key ) {
+		if ( 'order' === $kind ) {
+			$order = wc_get_order( $object_id );
+			if ( $order ) {
+				$order->delete_meta_data( $key );
+				$order->save_meta_data();
+			}
+			return;
+		}
+		delete_metadata( $kind, $object_id, wp_slash( $key ) );
+	}
+
+	private static function append( $kind, $object_id, $key, $value ) {
+		if ( 'order' === $kind ) {
+			$order = wc_get_order( $object_id );
+			if ( $order ) {
+				$order->add_meta_data( $key, $value, false );
+				$order->save_meta_data();
+			}
+			return;
+		}
+		add_metadata( $kind, $object_id, wp_slash( $key ), wp_slash( $value ) );
 	}
 }
